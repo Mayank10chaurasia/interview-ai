@@ -2,6 +2,7 @@ from workflow.interview_graph.interview_agent import (
     start_interview,
     submit_answer,
 )
+import logging
 import os
 
 import requests
@@ -16,6 +17,7 @@ from fastapi.middleware.cors import (
 from workflow.resume_screeining_agent.resume_screening_agent import (
     run_resume_graph,
 )
+from workflow.services.LLM import llm
 
 load_dotenv()
 
@@ -31,19 +33,29 @@ app = FastAPI(
 
 # =========================================================
 # CORS
-# React :5173 -> FastAPI :8000
 # =========================================================
+
+DEFAULT_CORS_ORIGINS = ",".join([
+    "https://talent-ai-nexus-24-56l4nuc1r-mayanks-projects-5ab3d866.vercel.app",
+    "https://talent-ai-nexus-24.vercel.app",
+    "https://talent-ai-nexus-24.onrender.com",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+])
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        origin.strip()
-        for origin in os.getenv(
-            "CORS_ORIGINS",
-            "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173",
-        ).split(",")
+        origin.strip().rstrip("/")
+        for origin in os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",")
         if origin.strip()
     ],
+    allow_origin_regex=os.getenv(
+        "CORS_ORIGIN_REGEX",
+        r"^https://talent-ai-nexus-24.*\.vercel\.app$",
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -52,10 +64,16 @@ app.add_middleware(
 # EXPRESS BACKEND
 # =========================================================
 
-EXPRESS_API = os.getenv(
+_raw_express_api = os.getenv(
     "EXPRESS_API_URL",
-    "http://localhost:5000/api/resume",
-).rstrip("/")
+    "https://talent-ai-nexus-24.onrender.com/api/resume",
+).strip().rstrip("/")
+
+EXPRESS_API = (
+    _raw_express_api
+    if _raw_express_api.endswith("/api/resume")
+    else f"{_raw_express_api}/api/resume"
+)
 
 
 # =========================================================
@@ -77,6 +95,8 @@ def health():
     return {
         "ok": True,
         "service": "interview-ai",
+        "llm_provider": type(llm).__name__,
+        "llm_model": llm.model_name,
     }
 
 
@@ -200,10 +220,7 @@ def process_resume(
 
     except Exception as error:
 
-        print(
-            "Resume LangGraph error:",
-            error,
-        )
+        logging.exception("Resume LangGraph error")
 
         raise HTTPException(
             status_code=500,
@@ -461,3 +478,13 @@ async def answer_interview(
 
     print("Sending to React:", response)
     return response
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "server:app",
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "8000")),
+    )

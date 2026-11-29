@@ -1,6 +1,8 @@
-from dotenv import load_dotenv
-load_dotenv()
-import os
+from workflow.services.LLM import llm
 
-DB_URI = os.getenv("CHECKPOINT_POSTGRES_URI")
-print("CHECKPOINT DB configured:", bool(DB_URI))
+
+try:
+    response = llm.invoke("Reply with exactly: OK")
+    print("Groq responded:", response.content)
+except Exception as error:
+    print(f"Groq request failed: {type(error).__name__}: {error}")

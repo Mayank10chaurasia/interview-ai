@@ -21,10 +21,6 @@ from langchain_community.document_loaders import (
     PyPDFLoader
 )
 
-from langchain_ollama import OllamaEmbeddings
-
-from langchain_community.vectorstores import FAISS
-
 from workflow.states.candidate import (
     CandidateProfile
 )
@@ -144,43 +140,17 @@ def chunk_resume(state):
 
 
 # =========================================
-# EMBEDDINGS
-# =========================================
-
-embedding = OllamaEmbeddings(
-    model="nomic-embed-text"
-)
-
-
-# =========================================
 # RETRIEVAL
 # =========================================
 
 @traceable(name="retrieve")
 def retrieve_resume(state):
-    
-
-    db = FAISS.from_documents(
-        state["chunks"],
-        embedding
-    )
-
-    retriever = db.as_retriever(
-        search_kwargs={
-            "k": 3
-        }
-    ) 
-    jd_for_search = state["jd"][:3000]
-
-    docs = retriever.invoke(
-        jd_for_search
-    )
     MAX_CONTEXT_CHARS = 4000
 
-      
+    # Keep deployment independent of a local Ollama server.
     context = "\n".join(
         doc.page_content
-        for doc in docs
+        for doc in state["chunks"]
     )
     context = context[:MAX_CONTEXT_CHARS]  
 
